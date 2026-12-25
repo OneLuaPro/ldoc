@@ -12,6 +12,8 @@
  * - Environment Setup: Automatically configures Lua's 'package.path' and
  *   'package.cpath' using a custom C++/Lua bridge to find shared libraries and
  *   modules in the system-independent 'share' and 'lib' directories.
+ * - Exit Code: 0 on success, non-zero if LDoc reports a fatal error or stops
+ *   with a Lua error.
  * - Encoding Safety: Uses UTF-8 conversion for Windows WideChar paths to ensure 
  *   compatibility with the Lua interpreter.
  *
@@ -223,10 +225,17 @@ int main(int argc, char** argv) {
   }
   // Lua state now fully initialized with all standard search paths
 
+  // LDoc calls os.exit() for the errors it reports itself, they do not get past
+  // lua_pcall(). This is for Lua errors that nobody caught.
+  int exitCode = EXIT_FAILURE;
+
   // Use loadbuffer, because it works with byte-arrays ans sizes
   if (luaL_loadbuffer(L, (const char*)ldoc_source_bytes, ldoc_source_size, "@ldoc.lua") == LUA_OK) {
     // Execute the chunk
-    if (lua_pcall(L, 0, LUA_MULTRET, 0) != LUA_OK) {
+    if (lua_pcall(L, 0, LUA_MULTRET, 0) == LUA_OK) {
+      exitCode = EXIT_SUCCESS;
+    }
+    else {
       fprintf(stderr, "%s: Runtime error: %s\n", appName, lua_tostring(L, -1));
     }
   }
@@ -235,5 +244,5 @@ int main(int argc, char** argv) {
   }
 
   lua_close(L);
-  return 0;
+  return exitCode;
 }
